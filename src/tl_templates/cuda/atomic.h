@@ -972,21 +972,16 @@ TL_DEVICE void AtomicOr(T1 *ref, T2 value,
                         int memory_order = int(cuda::memory_order_relaxed)) {
   using NT1 = typename normalize_atomic_type<T1>::type;
 #if CUDART_VERSION >= 11080
+  // The pointer can address global or shared memory. Scalar red supports
+  // generic addressing when the state-space qualifier is omitted. Only relaxed
+  // and release are valid red semantics; other orders use atomic_ref below.
   if constexpr (std::is_same_v<NT1, int> || std::is_same_v<NT1, unsigned int>) {
     uint32_t val = static_cast<uint32_t>(value);
     auto addr = reinterpret_cast<unsigned long long>(ref);
     if (memory_order == int(cuda::memory_order_release)) {
-      asm volatile("red.release.gpu.global.or.b32 [%0], %1;" ::"l"(addr),
-                   "r"(val));
-    } else if (memory_order == int(cuda::memory_order_acq_rel)) {
-      asm volatile("red.acq_rel.gpu.global.or.b32 [%0], %1;" ::"l"(addr),
-                   "r"(val));
-    } else if (memory_order == int(cuda::memory_order_acquire)) {
-      asm volatile("red.acquire.gpu.global.or.b32 [%0], %1;" ::"l"(addr),
-                   "r"(val));
+      asm volatile("red.release.gpu.or.b32 [%0], %1;" ::"l"(addr), "r"(val));
     } else if (memory_order == int(cuda::memory_order_relaxed)) {
-      asm volatile("red.relaxed.gpu.global.or.b32 [%0], %1;" ::"l"(addr),
-                   "r"(val));
+      asm volatile("red.relaxed.gpu.or.b32 [%0], %1;" ::"l"(addr), "r"(val));
     } else {
       cuda::atomic_ref<NT1, cuda::thread_scope_device> aref(*ref);
       aref.fetch_or(cuda_cast<NT1>(value), cuda::memory_order(memory_order));
@@ -995,17 +990,9 @@ TL_DEVICE void AtomicOr(T1 *ref, T2 value,
     unsigned long long val = static_cast<unsigned long long>(value);
     auto addr = reinterpret_cast<unsigned long long>(ref);
     if (memory_order == int(cuda::memory_order_release)) {
-      asm volatile("red.release.gpu.global.or.b64 [%0], %1;" ::"l"(addr),
-                   "l"(val));
-    } else if (memory_order == int(cuda::memory_order_acq_rel)) {
-      asm volatile("red.acq_rel.gpu.global.or.b64 [%0], %1;" ::"l"(addr),
-                   "l"(val));
-    } else if (memory_order == int(cuda::memory_order_acquire)) {
-      asm volatile("red.acquire.gpu.global.or.b64 [%0], %1;" ::"l"(addr),
-                   "l"(val));
+      asm volatile("red.release.gpu.or.b64 [%0], %1;" ::"l"(addr), "l"(val));
     } else if (memory_order == int(cuda::memory_order_relaxed)) {
-      asm volatile("red.relaxed.gpu.global.or.b64 [%0], %1;" ::"l"(addr),
-                   "l"(val));
+      asm volatile("red.relaxed.gpu.or.b64 [%0], %1;" ::"l"(addr), "l"(val));
     } else {
       cuda::atomic_ref<NT1, cuda::thread_scope_device> aref(*ref);
       aref.fetch_or(cuda_cast<NT1>(value), cuda::memory_order(memory_order));

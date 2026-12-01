@@ -1119,6 +1119,38 @@ def test_atomic_or_codegen():
     assert "AtomicOr" in source
 
 
+@tilelang.testing.requires_cuda
+@pytest.mark.parametrize("execution_backend", ["tvm_ffi", "nvrtc"])
+@pytest.mark.parametrize("scope", ["shared", "global"])
+@pytest.mark.parametrize("memory_order", ["relaxed", "consume", "acquire", "release", "acq_rel", "seq_cst"])
+@pytest.mark.parametrize("dtype", ["int32", "uint32"])
+def test_atomic_or_memory_scope(execution_backend, scope, memory_order, dtype):
+    @T.prim_func
+    def main(Masks: T.Tensor((32,), dtype), Output: T.Tensor((1,), dtype)):
+        with T.Kernel(1, threads=32):
+            tx = T.get_thread_binding()
+            if scope == "shared":
+                shared = T.alloc_shared((1,), dtype)
+                if tx == 0:
+                    shared[0] = 0
+                T.sync_threads()
+                T.atomic_or(shared[0], Masks[tx], memory_order=memory_order)
+                T.sync_threads()
+                if tx == 0:
+                    Output[0] = shared[0]
+            else:
+                T.atomic_or(Output[0], Masks[tx], memory_order=memory_order)
+
+    with tilelang.testing.without_kernel_cache():
+        kernel = tilelang.compile(main, target="cuda", execution_backend=execution_backend)
+    torch_dtype = getattr(torch, dtype)
+    masks = torch.tensor([1 << bit for bit in range(32)], device="cuda", dtype=torch.int64).to(torch_dtype)
+    output = torch.zeros((1,), device="cuda", dtype=torch_dtype)
+    kernel(masks, output)
+    expected = -1 if dtype == "int32" else (1 << 32) - 1
+    assert output.item() == expected
+
+
 def test_atomic_max():
     run_atomic_max(4, 64, 64, 16, 16)
 
